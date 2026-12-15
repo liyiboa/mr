@@ -23,6 +23,9 @@ permissions:
 
 env:
   FLUTTER_CHANNEL: 'stable'
+  # 锁定 Flutter 版本：3.50.3 要求 Gradle >= 9.3.1，项目 wrapper 为 8.14.5；
+  # 3.47.9 的 Dart 3.13.7 满足 flutter_miuix 的 ^3.12.2 且仍兼容当前 Gradle。
+  FLUTTER_VERSION: '3.47.9'
   JAVA_VERSION: '21'
 
 jobs:
@@ -96,6 +99,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: ${{ env.FLUTTER_CHANNEL }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       - name: Cache Gradle
@@ -188,6 +192,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: ${{ env.FLUTTER_CHANNEL }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       - name: Disable Swift Package Manager
