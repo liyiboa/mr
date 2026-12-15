@@ -73,7 +73,7 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   // 底栏配置
   String _navBarLayoutMode = 'floating'; // floating, standard, sidebar
-  String _navBarEffectMode = 'glass'; // solid, glass, frosted
+  String _navBarEffectMode = 'liquid'; // solid, glass, frosted, liquid
   int? _navBarBackgroundColor;
   int _navBarOpacity = 76;
   int? _navBarBorderColor;
@@ -159,6 +159,9 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
     return WidgetsBinding.instance.platformDispatcher.platformBrightness ==
         Brightness.dark;
   }
+
+  /// 当前是否生效夜间配色（给 MiuixTheme 等外部主题体系同步明暗用）
+  bool get isNightMode => _usesNightTheme;
 
   String? get currentBookInfoBackgroundImage => _usesNightTheme
       ? _nightBookInfoBackgroundImage
@@ -458,7 +461,7 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     // 加载底栏配置
     _navBarLayoutMode = prefs.getString('navBarLayoutMode') ?? 'floating';
-    _navBarEffectMode = prefs.getString('navBarEffectMode') ?? 'glass';
+    _navBarEffectMode = prefs.getString('navBarEffectMode') ?? 'liquid';
     final bgColorValue = prefs.getInt('navBarBackgroundColor');
     _navBarBackgroundColor = bgColorValue != null && bgColorValue != 0 ? bgColorValue : null;
     _navBarOpacity = prefs.getInt('navBarOpacity') ?? 76;

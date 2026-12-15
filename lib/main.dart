@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -123,7 +124,21 @@ class DanShenqiApp extends StatelessWidget {
       ],
       child: Consumer<AppProvider>(
         builder: (context, appProvider, child) {
-          return MaterialApp(
+          // MiuixTheme 给 flutter_miuix 组件（液态玻璃导航栏、玻璃浮层等）提供
+          // 与 MR 主题同步的明暗与种子色配色
+          final miuixDark = appProvider.isNightMode;
+          final miuixColors = miuixColorsFromSeed(
+            seed: miuixDark
+                ? appProvider.nightPrimaryColor
+                : appProvider.dayPrimaryColor,
+            dark: miuixDark,
+          );
+          final miuixTheme = miuixDark
+              ? MiuixThemeData.dark(colors: miuixColors)
+              : MiuixThemeData.light(colors: miuixColors);
+          return MiuixTheme(
+            data: miuixTheme,
+            child: MaterialApp(
             title: 'mr',
             debugShowCheckedModeBanner: false,
             localizationsDelegates: const [
@@ -158,6 +173,7 @@ class DanShenqiApp extends StatelessWidget {
                 ),
               );
             },
+            ),
           );
         },
       ),

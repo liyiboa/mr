@@ -29,6 +29,7 @@ import '../pages/debug/book_source_debug_page.dart';
 import '../pages/debug/crash_log_panel.dart';
 import '../pages/detail/chapter_list_page.dart';
 import '../pages/web/internal_browser_page.dart';
+import '../widgets/miuix_predictive_back.dart';
 
 class AppPageRoute<T> extends PageRouteBuilder<T> {
   AppPageRoute({
@@ -45,32 +46,53 @@ class AppPageRoute<T> extends PageRouteBuilder<T> {
           reverseTransitionDuration: const Duration(milliseconds: 250),
           pageBuilder: (context, animation, secondaryAnimation) =>
               builder(context),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            final curve = CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-              reverseCurve: Curves.easeInCubic,
-            );
-            return FadeTransition(
-              opacity: curve,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0.0, 0.08),
-                  end: Offset.zero,
-                ).animate(curve),
-                child: child,
-              ),
-            );
-          },
         );
+
+  /// Android 用 MIUIX 预测返回转场（跟手缩小 + 圆角 + 遮罩），
+  /// 其余平台保留原有的淡入上滑转场。
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final isAndroid = !kIsWeb && Platform.isAndroid;
+    if (isAndroid) {
+      return MiuixPredictiveBackDetector(
+        route: this,
+        child: MiuixPredictiveBackTransition(
+          animation: animation,
+          child: child,
+        ),
+      );
+    }
+    final curve = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(
+      opacity: curve,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0.0, 0.08),
+          end: Offset.zero,
+        ).animate(curve),
+        child: child,
+      ),
+    );
+  }
 
   /// [修复 Bug #2] 启用 iOS 侧滑返回手势
   /// PageRouteBuilder 默认 popGestureEnabled 返回 false，导致 iOS 边缘侧滑失效
-  /// 对齐 MaterialPageRoute：iOS 上启用侧滑，Android 上禁用（用系统返回键）
+  /// iOS / macOS 直接允许；Android 走基类校验（首路由 / PopScope 拦截 /
+  /// 动画进行中不接管），以便 14+ 的系统预测返回手势能真正驱动转场。
   @override
   bool get popGestureEnabled {
     if (kIsWeb) return false;
-    return Platform.isIOS || Platform.isMacOS;
+    if (Platform.isIOS || Platform.isMacOS) return true;
+    return super.popGestureEnabled;
   }
 }
 

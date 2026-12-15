@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:provider/provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../bookshelf/bookshelf_page.dart';
@@ -15,6 +16,7 @@ import '../../providers/app_provider.dart';
 import '../../utils/design_tokens.dart';
 import '../../routes/app_routes.dart';
 import '../../services/share_service.dart';
+import '../../widgets/themed_background.dart';
 
 class MainPage extends StatefulWidget {
   const MainPage({super.key});
@@ -31,6 +33,9 @@ class _MainPageState extends State<MainPage> {
 
   // 侧边栏状态
   bool _sidebarOpen = false;
+
+  // 液态玻璃底栏的背景快照（只捕获整屏背景/壁纸，供 flutter_miuix 玻璃取样）
+  final MiuixLayerBackdrop _liquidBackdrop = MiuixLayerBackdrop();
 
   // [修复 Bug #1] 主页返回键拦截：再按一次退出
   // 之前根路由无 PopScope，系统返回键直接触发 SystemNavigator.pop 退到桌面
@@ -65,6 +70,7 @@ class _MainPageState extends State<MainPage> {
 
   @override
   void dispose() {
+    _liquidBackdrop.dispose();
     super.dispose();
   }
 
@@ -213,10 +219,32 @@ class _MainPageState extends State<MainPage> {
     const bottomBarHeight = DesignTokens.bottomBarHeight;
     const bottomBarGap = 10.0;
     final contentBottomInset = bottomBarHeight + bottomBarGap + bottomSafeArea;
+    final isLiquid = appProvider.navBarEffectMode == 'liquid';
+    final pageBaseColor = appProvider.isNightMode
+        ? appProvider.nightBackgroundColor
+        : appProvider.dayBackgroundColor;
 
     return Scaffold(
       body: Stack(
         children: [
+          // 液态玻璃底栏：捕获整屏背景/壁纸供玻璃取样折射。
+          // 主内容区与底栏分离（内容不延伸到栏下），所以这里只铺一层与页面一致的
+          // 静态背景，避免随列表滚动逐帧生成整屏快照。
+          if (isLiquid)
+            Positioned.fill(
+              child: MiuixLayerBackdropCapture(
+                backdrop: _liquidBackdrop,
+                // 玻璃会再做高斯模糊，1x 逻辑分辨率已足够，降低高 DPI 下快照开销
+                pixelRatio: 1.0,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(color: pageBaseColor),
+                    const ThemedBackground(child: SizedBox.expand()),
+                  ],
+                ),
+              ),
+            ),
           // 主内容 - 使用 IndexedStack 避免切换时页面重建闪现
           Positioned.fill(
             bottom: contentBottomInset,
@@ -294,6 +322,9 @@ class _MainPageState extends State<MainPage> {
     // 从配置获取不透明度
     final opacity = appProvider.navBarOpacity / 100.0;
     final effectMode = appProvider.navBarEffectMode;
+    if (effectMode == 'liquid') {
+      return _buildLiquidNavBar(appProvider);
+    }
     final borderColor = appProvider.navBarBorderColor != null
         ? Color(
             appProvider.navBarBorderColor!,
@@ -380,6 +411,76 @@ class _MainPageState extends State<MainPage> {
           ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// 液态玻璃底栏（flutter_miuix）：玻璃折射 + 拖动切换 + 胶囊指示器弹簧动效
+  Widget _buildLiquidNavBar(AppProvider appProvider) {
+    final bottomSafeArea = MediaQuery.paddingOf(context).bottom;
+    final isDark = appProvider.isNightMode;
+    final colorScheme = Theme.of(context).colorScheme;
+    final unselectedColor = _navBarContentColor(appProvider.currentNavBarColor);
+    final iconSize = 23.0;
+    final alpha = (appProvider.navBarOpacity / 100.0).clamp(0.35, 1.0);
+
+    return Padding(
+      padding: EdgeInsets.only(
+        left: DesignTokens.spacingXl,
+        right: DesignTokens.spacingXl,
+        bottom: 10.0 + bottomSafeArea,
+      ),
+      child: MiuixGlassNavigationBar(
+        backdrop: _liquidBackdrop,
+        selectedIndex: _currentIndex,
+        onSelect: (index) {
+          if (_currentIndex != index) {
+            setState(() {
+              _currentIndex = index;
+            });
+          }
+        },
+        height: DesignTokens.bottomBarHeight,
+        alpha: alpha,
+        material: isDark
+            ? MiuixGlassMaterials.puredThinGlassDark
+            : MiuixGlassMaterials.puredThinGlassLight,
+        stroke: MiuixGlassStrokes.forTheme(isDark),
+        shadow: MiuixGlassShadows.floating,
+        selectedColor: colorScheme.secondary,
+        unselectedColor: unselectedColor,
+        indicatorColor: colorScheme.primary.withValues(alpha: 0.12),
+        indicatorPressedColor: colorScheme.primary.withValues(alpha: 0.20),
+        items: [
+          MiuixGlassNavigationItem(
+            icon: Icon(
+              _currentIndex == 0 ? Icons.menu_book : Icons.menu_book_outlined,
+              size: iconSize,
+            ),
+            contentDescription: '书架',
+          ),
+          MiuixGlassNavigationItem(
+            icon: Icon(
+              _currentIndex == 1 ? Icons.explore : Icons.explore_outlined,
+              size: iconSize,
+            ),
+            contentDescription: '发现',
+          ),
+          MiuixGlassNavigationItem(
+            icon: Icon(
+              _currentIndex == 2 ? Icons.rss_feed : Icons.rss_feed_outlined,
+              size: iconSize,
+            ),
+            contentDescription: '订阅',
+          ),
+          MiuixGlassNavigationItem(
+            icon: Icon(
+              _currentIndex == 3 ? Icons.person : Icons.person_outline,
+              size: iconSize,
+            ),
+            contentDescription: '我的',
+          ),
+        ],
       ),
     );
   }

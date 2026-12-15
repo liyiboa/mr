@@ -2746,7 +2746,7 @@ class NavigationBarConfig {
   bool isNight;
   bool isBuiltin;
   String layoutMode; // floating, standard, sidebar
-  String effectMode; // solid, glass, frosted
+  String effectMode; // solid, glass, frosted, liquid
   int? backgroundColor; // 底栏背景色
   int opacity;
   int? borderColor;
@@ -2764,7 +2764,7 @@ class NavigationBarConfig {
     required this.isNight,
     this.isBuiltin = false,
     this.layoutMode = 'floating',
-    this.effectMode = 'glass',
+    this.effectMode = 'liquid',
     this.backgroundColor,
     this.opacity = 76,
     this.borderColor,
@@ -2870,7 +2870,7 @@ class _NavigationBarManagePageState extends State<NavigationBarManagePage> {
         isNight: false,
         isBuiltin: true,
         layoutMode: 'floating',
-        effectMode: 'glass',
+        effectMode: 'liquid',
         opacity: 76,
       ));
       // 夜间默认底栏包
@@ -2880,7 +2880,7 @@ class _NavigationBarManagePageState extends State<NavigationBarManagePage> {
         isNight: true,
         isBuiltin: true,
         layoutMode: 'floating',
-        effectMode: 'glass',
+        effectMode: 'liquid',
         opacity: 76,
       ));
       
@@ -3284,6 +3284,7 @@ class _NavigationBarManagePageState extends State<NavigationBarManagePage> {
       case 'solid': return '实心';
       case 'glass': return '玻璃';
       case 'frosted': return '磨砂';
+      case 'liquid': return '液态玻璃';
       default: return '玻璃';
     }
   }
@@ -3301,7 +3302,7 @@ class _NavigationBarManagePageState extends State<NavigationBarManagePage> {
       isNight: _isNightMode,
       isBuiltin: false,
       layoutMode: 'floating',
-      effectMode: 'glass',
+      effectMode: 'liquid',
       opacity: 100,
     );
 
@@ -3952,6 +3953,7 @@ class _NavBarEditDialogState extends State<_NavBarEditDialog> {
       case 'solid': return '实心';
       case 'glass': return '玻璃';
       case 'frosted': return '磨砂';
+      case 'liquid': return '液态玻璃';
       default: return '玻璃';
     }
   }
@@ -4029,6 +4031,15 @@ class _NavBarEditDialogState extends State<_NavBarEditDialog> {
               trailing: _config.effectMode == 'frosted' ? Icon(Icons.check, color: Theme.of(context).colorScheme.primary) : null,
               onTap: () {
                 setState(() => _config.effectMode = 'frosted');
+                Navigator.pop(ctx);
+              },
+            ),
+            ListTile(
+              title: const Text('液态玻璃'),
+              subtitle: const Text('MIUIX 玻璃折射，支持左右滑动切换'),
+              trailing: _config.effectMode == 'liquid' ? Icon(Icons.check, color: Theme.of(context).colorScheme.primary) : null,
+              onTap: () {
+                setState(() => _config.effectMode = 'liquid');
                 Navigator.pop(ctx);
               },
             ),
