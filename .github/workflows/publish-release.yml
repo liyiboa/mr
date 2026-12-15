@@ -38,6 +38,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "${{ inputs.tag }}" \
+            -R "${{ github.repository }}" \
             --title "${{ inputs.title }}" \
             --prerelease \
             --notes "由构建 run ${{ inputs.run_id }} 产物发布（Android APK / iOS IPA，未签名；HarmonyOS 构建失败未包含）。" \
