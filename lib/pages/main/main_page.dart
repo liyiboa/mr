@@ -16,6 +16,8 @@ import '../../providers/app_provider.dart';
 import '../../utils/design_tokens.dart';
 import '../../routes/app_routes.dart';
 import '../../services/share_service.dart';
+import '../../themes/liquid_glass.dart';
+import '../../widgets/main_bottom_inset.dart';
 import '../../widgets/themed_background.dart';
 
 class MainPage extends StatefulWidget {
@@ -224,13 +226,12 @@ class _MainPageState extends State<MainPage> {
         ? appProvider.nightBackgroundColor
         : appProvider.dayBackgroundColor;
 
-    return Scaffold(
-      body: Stack(
-        children: [
-          // 液态玻璃底栏：捕获整屏背景/壁纸供玻璃取样折射。
-          // 主内容区与底栏分离（内容不延伸到栏下），所以这里只铺一层与页面一致的
-          // 静态背景，避免随列表滚动逐帧生成整屏快照。
-          if (isLiquid)
+    if (isLiquid) {
+      // 液态玻璃：内容铺满全屏并滚到底栏后面，整屏（背景 + 内容）一起做快照，
+      // 底栏玻璃才能折射出真实滚动内容；列表底部留白由 MainBottomInset 下发。
+      return Scaffold(
+        body: Stack(
+          children: [
             Positioned.fill(
               child: MiuixLayerBackdropCapture(
                 backdrop: _liquidBackdrop,
@@ -241,10 +242,39 @@ class _MainPageState extends State<MainPage> {
                   children: [
                     ColoredBox(color: pageBaseColor),
                     const ThemedBackground(child: SizedBox.expand()),
+                    RepaintBoundary(
+                      child: MainBottomInset(
+                        inset: contentBottomInset,
+                        child: IndexedStack(
+                          index: _currentIndex,
+                          children: _pages,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
+            // 底部导航栏
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _buildFloatingNavBar(appProvider),
+            ),
+            _buildFloatingSearchButton(
+              contentBottomInset,
+              liquid: true,
+              isDark: appProvider.isNightMode,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Scaffold(
+      body: Stack(
+        children: [
           // 主内容 - 使用 IndexedStack 避免切换时页面重建闪现
           Positioned.fill(
             bottom: contentBottomInset,
@@ -262,14 +292,57 @@ class _MainPageState extends State<MainPage> {
             bottom: 0,
             child: _buildFloatingNavBar(appProvider),
           ),
-          // 浮动搜索按钮 (legado: main_search_button_size=48dp, icon_size=22dp, elevation=14dp)
-          Positioned(
-            right: DesignTokens.spacingXl,
-            bottom: contentBottomInset + DesignTokens.bottomBarGap,
-            child: GestureDetector(
-              onTap: () {
-                Navigator.pushNamed(context, AppRoutes.search);
-              },
+          _buildFloatingSearchButton(
+            contentBottomInset,
+            liquid: false,
+            isDark: appProvider.isNightMode,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 浮动搜索按钮：液态玻璃模式下同样是玻璃圆钮，否则保持原主题色圆钮
+  Widget _buildFloatingSearchButton(
+    double contentBottomInset, {
+    required bool liquid,
+    required bool isDark,
+  }) {
+    void openSearch() {
+      Navigator.pushNamed(context, AppRoutes.search);
+    }
+
+    return Positioned(
+      right: DesignTokens.spacingXl,
+      bottom: contentBottomInset + DesignTokens.bottomBarGap,
+      child: liquid
+          ? Tooltip(
+              message: '搜索',
+              child: SizedBox.square(
+                dimension: DesignTokens.searchButtonSize,
+                child: MiuixGlass(
+                  backdrop: _liquidBackdrop,
+                  style: AppleLiquidGlass.style(isDark),
+                  material: AppleLiquidGlass.material(isDark),
+                  shape: const MiuixGlassShape(cornerRadius: 999),
+                  stroke: MiuixGlassStrokes.forTheme(isDark),
+                  shadow: MiuixGlassShadows.floating,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: openSearch,
+                    child: Center(
+                      child: Icon(
+                        Icons.search,
+                        size: 22.0,
+                        color: isDark ? Colors.white : Colors.black,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            )
+          : GestureDetector(
+              onTap: openSearch,
               child: Material(
                 color: Colors.transparent,
                 elevation: 14,
@@ -292,9 +365,6 @@ class _MainPageState extends State<MainPage> {
                 ),
               ),
             ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -416,13 +486,12 @@ class _MainPageState extends State<MainPage> {
   }
 
   /// 液态玻璃底栏（flutter_miuix）：玻璃折射 + 拖动切换 + 胶囊指示器弹簧动效
+  /// 苹果 Liquid Glass 风格底栏：MiuixGlass 开启折射着色（shading: true），
+  /// 内容从底栏后方滚过时会被透镜扭曲并带出边缘高光，而不是单纯磨砂模糊。
   Widget _buildLiquidNavBar(AppProvider appProvider) {
     final bottomSafeArea = MediaQuery.paddingOf(context).bottom;
     final isDark = appProvider.isNightMode;
-    final colorScheme = Theme.of(context).colorScheme;
-    final unselectedColor = _navBarContentColor(appProvider.currentNavBarColor);
-    final iconSize = 23.0;
-    final alpha = (appProvider.navBarOpacity / 100.0).clamp(0.35, 1.0);
+    final alpha = (appProvider.navBarOpacity / 100.0).clamp(0.6, 1.0);
 
     return Padding(
       padding: EdgeInsets.only(
@@ -430,57 +499,50 @@ class _MainPageState extends State<MainPage> {
         right: DesignTokens.spacingXl,
         bottom: 10.0 + bottomSafeArea,
       ),
-      child: MiuixGlassNavigationBar(
-        backdrop: _liquidBackdrop,
-        selectedIndex: _currentIndex,
-        onSelect: (index) {
-          if (_currentIndex != index) {
-            setState(() {
-              _currentIndex = index;
-            });
-          }
-        },
+      child: SizedBox(
         height: DesignTokens.bottomBarHeight,
-        alpha: alpha,
-        material: isDark
-            ? MiuixGlassMaterials.puredThinGlassDark
-            : MiuixGlassMaterials.puredThinGlassLight,
-        stroke: MiuixGlassStrokes.forTheme(isDark),
-        shadow: MiuixGlassShadows.floating,
-        selectedColor: colorScheme.secondary,
-        unselectedColor: unselectedColor,
-        indicatorColor: colorScheme.primary.withValues(alpha: 0.12),
-        indicatorPressedColor: colorScheme.primary.withValues(alpha: 0.20),
-        items: [
-          MiuixGlassNavigationItem(
-            icon: Icon(
-              _currentIndex == 0 ? Icons.menu_book : Icons.menu_book_outlined,
-              size: iconSize,
-            ),
-            contentDescription: '书架',
+        child: MiuixGlass(
+          backdrop: _liquidBackdrop,
+          style: AppleLiquidGlass.style(isDark),
+          material: AppleLiquidGlass.material(isDark),
+          shape: const MiuixGlassShape(cornerRadius: 999),
+          alpha: alpha,
+          stroke: MiuixGlassStrokes.forTheme(isDark),
+          shadow: MiuixGlassShadows.floating,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              _buildNavItem(
+                0,
+                Icons.menu_book_outlined,
+                Icons.menu_book,
+                23.0,
+                '书架',
+              ),
+              _buildNavItem(
+                1,
+                Icons.explore_outlined,
+                Icons.explore,
+                23.0,
+                '发现',
+              ),
+              _buildNavItem(
+                2,
+                Icons.rss_feed_outlined,
+                Icons.rss_feed,
+                23.0,
+                '订阅',
+              ),
+              _buildNavItem(
+                3,
+                Icons.person_outline,
+                Icons.person,
+                23.0,
+                '我的',
+              ),
+            ],
           ),
-          MiuixGlassNavigationItem(
-            icon: Icon(
-              _currentIndex == 1 ? Icons.explore : Icons.explore_outlined,
-              size: iconSize,
-            ),
-            contentDescription: '发现',
-          ),
-          MiuixGlassNavigationItem(
-            icon: Icon(
-              _currentIndex == 2 ? Icons.rss_feed : Icons.rss_feed_outlined,
-              size: iconSize,
-            ),
-            contentDescription: '订阅',
-          ),
-          MiuixGlassNavigationItem(
-            icon: Icon(
-              _currentIndex == 3 ? Icons.person : Icons.person_outline,
-              size: iconSize,
-            ),
-            contentDescription: '我的',
-          ),
-        ],
+        ),
       ),
     );
   }

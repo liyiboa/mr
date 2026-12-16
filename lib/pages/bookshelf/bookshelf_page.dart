@@ -15,6 +15,7 @@ import '../../services/cover_config_service.dart';
 import '../../services/image_decode_provider.dart';
 import '../../utils/design_tokens.dart';
 import '../../widgets/android_switch.dart';
+import '../../widgets/main_bottom_inset.dart';
 
 /// 书架布局类型
 enum BookshelfLayout {
@@ -1362,7 +1363,12 @@ class _BookshelfPageState extends State<BookshelfPage>
   Widget _buildListViewWithBooks(List<Book> books, BookshelfProvider provider) {
     final listView = ListView.builder(
       cacheExtent: 500,
-      padding: EdgeInsets.all(_margin),
+      padding: EdgeInsets.fromLTRB(
+        _margin,
+        _margin,
+        _margin,
+        _margin + MainBottomInset.of(context),
+      ),
       itemCount: books.length,
       itemBuilder: (context, index) {
         final book = books[index];
@@ -1381,7 +1387,12 @@ class _BookshelfPageState extends State<BookshelfPage>
     final margin = _safeMargin;
     final gridView = GridView.builder(
       cacheExtent: 500,
-      padding: EdgeInsets.all(margin),
+      padding: EdgeInsets.fromLTRB(
+        margin,
+        margin,
+        margin,
+        margin + MainBottomInset.of(context),
+      ),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: _gridColumnCount,
         childAspectRatio: 0.65,

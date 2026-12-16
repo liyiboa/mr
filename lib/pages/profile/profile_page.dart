@@ -8,6 +8,7 @@ import '../../providers/app_provider.dart';
 import '../../providers/discovery_provider.dart';
 import '../../utils/design_tokens.dart';
 import '../../widgets/android_switch.dart';
+import '../../widgets/main_bottom_inset.dart';
 import 'book_source_manage_page.dart';
 import '../../providers/reader_provider.dart';
 import '../../widgets/reader/reader_settings_sheet.dart' as real;
@@ -79,7 +80,10 @@ class _ProfilePageState extends State<ProfilePage>
           // 内容列表
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.only(top: 8),
+              padding: EdgeInsets.only(
+                top: 8,
+                bottom: 8 + MainBottomInset.of(context),
+              ),
               children: [
                 // 书源管理（无分类标题）
                 _buildSection([

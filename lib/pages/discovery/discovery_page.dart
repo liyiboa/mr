@@ -5,6 +5,7 @@ import '../../models/book_source.dart';
 import '../../providers/discovery_provider.dart';
 import '../../routes/app_routes.dart';
 import '../../utils/design_tokens.dart';
+import '../../widgets/main_bottom_inset.dart';
 
 /// 发现页分类数据结构（页面内定义，避免创建新文件）
 class ExploreCategory {
@@ -342,7 +343,9 @@ class _DiscoveryPageState extends State<DiscoveryPage>
 
         return ListView.builder(
           padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).padding.bottom + DesignTokens.spacingLg,
+            bottom: MediaQuery.of(context).padding.bottom +
+                DesignTokens.spacingLg +
+                MainBottomInset.of(context),
           ),
           itemCount: sources.length,
           itemBuilder: (context, index) {

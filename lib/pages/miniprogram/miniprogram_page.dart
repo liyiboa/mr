@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../models/miniprogram.dart';
 import '../../utils/design_tokens.dart';
+import '../../widgets/main_bottom_inset.dart';
 
 class MiniprogramPage extends StatefulWidget {
   const MiniprogramPage({super.key});
@@ -202,7 +203,12 @@ class _MiniprogramPageState extends State<MiniprogramPage>
   Widget _buildList() {
     return ListView.builder(
       cacheExtent: 500,
-      padding: const EdgeInsets.all(DesignTokens.spacingMd),
+      padding: EdgeInsets.fromLTRB(
+        DesignTokens.spacingMd,
+        DesignTokens.spacingMd,
+        DesignTokens.spacingMd,
+        DesignTokens.spacingMd + MainBottomInset.of(context),
+      ),
       itemCount: _miniprograms.length,
       itemBuilder: (context, index) {
         final mp = _miniprograms[index];
