@@ -65,10 +65,8 @@
         android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="@xml/backup_rules">
 
-        <!-- redroid x86 模拟器上 Vulkan 经 ndk_translation 不完整，强制 Skia 渲染 -->
-        <meta-data
-            android:name="io.flutter.embedding.android.EnableImpeller"
-            android:value="false" />
+        <!-- 启用 Impeller（默认）：液态玻璃着色器需要 Impeller 的后台纹理采样做实时折射；
+             redroid x86 模拟器如遇 Vulkan 不完整可临时改回 false 用 Skia 降级渲染。 -->
 
         <activity
             android:name=".MainActivity"

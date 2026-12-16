@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'dart:io' show Platform;
@@ -47,6 +48,87 @@ class AppPageRoute<T> extends PageRouteBuilder<T> {
           pageBuilder: (context, animation, secondaryAnimation) =>
               builder(context),
         );
+
+  bool _predictiveBackActive = false;
+  int _predictiveBackId = 0;
+
+  /// 接管 Android 预测返回：
+  /// - 手势进行中只更新 route 动画值，页面跟手滑出（不透明）；
+  /// - 松手提交后自己跑完剩余动画再 pop，避免框架默认的 250ms 反向动画
+  ///   重置进度导致后半段突然加速 / 跳变；
+  /// - 取消则按剩余距离平滑回弹。
+  @override
+  void handleStartBackGesture({double progress = 0.0}) {
+    final c = controller;
+    if (c == null) return;
+    _predictiveBackId++;
+    _predictiveBackActive = true;
+    c.stop();
+    c.value = progress.clamp(0.0, 1.0);
+  }
+
+  @override
+  void handleUpdateBackGestureProgress({required double progress}) {
+    if (!isCurrent || !_predictiveBackActive) return;
+    final c = controller;
+    if (c == null) return;
+    c.value = progress.clamp(0.0, 1.0);
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    if (!_predictiveBackActive) return;
+    final c = controller;
+    final id = ++_predictiveBackId;
+    if (c == null) {
+      _predictiveBackActive = false;
+      return;
+    }
+    final remaining = (1.0 - c.value).clamp(0.0, 1.0);
+    final duration = Duration(
+      milliseconds: (160 + remaining * 260).round().clamp(160, 420),
+    );
+    unawaited(
+      c
+          .animateTo(1.0, duration: duration, curve: Curves.easeOutCubic)
+          .orCancel
+          .then(
+            (_) {
+              if (id == _predictiveBackId) _predictiveBackActive = false;
+            },
+            onError: (Object _) {},
+          ),
+    );
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    if (!_predictiveBackActive) return;
+    final c = controller;
+    final id = ++_predictiveBackId;
+    if (c == null) {
+      _predictiveBackActive = false;
+      navigator?.pop();
+      return;
+    }
+    final remaining = c.value.clamp(0.0, 1.0);
+    final duration = Duration(
+      milliseconds: (200 + remaining * 280).round().clamp(200, 480),
+    );
+    unawaited(
+      c
+          .animateTo(0.0, duration: duration, curve: Curves.easeOutCubic)
+          .orCancel
+          .then(
+            (_) {
+              if (id != _predictiveBackId) return;
+              _predictiveBackActive = false;
+              if (isCurrent) navigator?.pop();
+            },
+            onError: (Object _) {},
+          ),
+    );
+  }
 
   /// Android 用 MIUIX 预测返回转场（跟手缩小 + 圆角 + 遮罩），
   /// 其余平台保留原有的淡入上滑转场。

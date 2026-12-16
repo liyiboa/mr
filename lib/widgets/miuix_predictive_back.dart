@@ -83,8 +83,8 @@ class _MiuixPredictiveBackDetectorState
 }
 
 /// MIUIX / HyperOS 风格的页面转场与预测返回视觉：
-/// 进度 `p = 1 - animation.value`，页面缩小 8%、右移 6%、淡出 10%、补 28dp 圆角，
-/// 并在页面后方叠一层随进度加深的压暗遮罩，露出下层页面。
+/// 进度 `p = 1 - animation.value`，页面保持完全不透明，按手指进度向右滑出屏幕、
+/// 略微缩小并补 24dp 圆角，底部露出下层页面（其后叠一层轻压暗遮罩）。
 class MiuixPredictiveBackTransition extends StatelessWidget {
   const MiuixPredictiveBackTransition({
     super.key,
@@ -96,9 +96,8 @@ class MiuixPredictiveBackTransition extends StatelessWidget {
   final Widget child;
 
   static const double _scaleDelta = 0.08;
-  static const double _slideFraction = 0.06;
-  static const double _cornerRadius = 28;
-  static const double _scrimAlpha = 0.22;
+  static const double _cornerRadius = 24;
+  static const double _scrimAlpha = 0.18;
 
   @override
   Widget build(BuildContext context) {
@@ -112,21 +111,19 @@ class MiuixPredictiveBackTransition extends StatelessWidget {
         return Stack(
           fit: StackFit.expand,
           children: [
-            // 下层压暗遮罩：页面缩小时露出「浮在上面」的层次感
+            // 下层压暗遮罩：页面滑出时露出「浮在上面」的层次感
             ColoredBox(
               color: Colors.black.withValues(alpha: _scrimAlpha * progress),
             ),
+            // 上层页面全程不透明：整页跟手向右滑出屏幕 + 轻微缩小 + 圆角
             Transform.translate(
-              offset: Offset(width * _slideFraction * progress, 0),
+              offset: Offset(width * progress, 0),
               child: Transform.scale(
                 scale: 1 - _scaleDelta * progress,
                 child: ClipRRect(
                   borderRadius:
                       BorderRadius.circular(_cornerRadius * progress),
-                  child: Opacity(
-                    opacity: 1 - 0.10 * progress,
-                    child: child,
-                  ),
+                  child: child,
                 ),
               ),
             ),
