@@ -3,7 +3,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:provider/provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../bookshelf/bookshelf_page.dart';
@@ -17,12 +17,8 @@ import '../../utils/design_tokens.dart';
 import '../../routes/app_routes.dart';
 import '../../services/share_service.dart';
 import '../../widgets/main_bottom_inset.dart';
-
-// 液态玻璃底栏尺寸（liquid_glass_widgets GlassTabBar）：条高 + 上下内边距 + 底部安全区
-const double _liquidBarHeight = 54.0;
-const double _liquidBarVerticalPadding = 6.0;
-const double _liquidBarTotalHeight =
-    _liquidBarHeight + _liquidBarVerticalPadding * 2;
+import '../../widgets/themed_background.dart';
+import '../../widgets/yunx_liquid_bottom_bar.dart';
 
 class MainPage extends StatefulWidget {
   const MainPage({super.key});
@@ -39,6 +35,9 @@ class _MainPageState extends State<MainPage> {
 
   // 侧边栏状态
   bool _sidebarOpen = false;
+
+  // 液态玻璃底栏的内容快照（YunX 同款：内容层挂 backdrop，底栏玻璃采样）
+  final MiuixLayerBackdrop _liquidBackdrop = MiuixLayerBackdrop();
 
   // [修复 Bug #1] 主页返回键拦截：再按一次退出
   // 之前根路由无 PopScope，系统返回键直接触发 SystemNavigator.pop 退到桌面
@@ -73,6 +72,7 @@ class _MainPageState extends State<MainPage> {
 
   @override
   void dispose() {
+    _liquidBackdrop.dispose();
     super.dispose();
   }
 
@@ -221,25 +221,45 @@ class _MainPageState extends State<MainPage> {
     const bottomBarHeight = DesignTokens.bottomBarHeight;
     const bottomBarGap = 10.0;
     final isLiquid = appProvider.navBarEffectMode == 'liquid';
+    final pageBaseColor = appProvider.isNightMode
+        ? appProvider.nightBackgroundColor
+        : appProvider.dayBackgroundColor;
+    final navBottom = MediaQuery.viewPaddingOf(context).bottom;
+    final floatingMargin = navBottom <= 16.0
+        ? 16.0
+        : (navBottom >= 28.0 ? navBottom : navBottom + 4.0);
     final contentBottomInset = isLiquid
-        ? _liquidBarTotalHeight + bottomSafeArea + 8.0
+        ? 64.0 + floatingMargin + 12.0
         : bottomBarHeight + bottomBarGap + bottomSafeArea;
 
     if (isLiquid) {
-      // 液态玻璃：内容铺满全屏并从底栏后面滚过，glass shader 实时采样背后内容做
-      // 折射 / 透镜扭曲；底部滚不动的问题由 MainBottomInset 给各列表加 padding。
+      // YunX 同款：内容铺满全屏并滚到玻璃底栏后面，整屏（背景 + 内容）录进 backdrop，
+      // 底栏的模糊 + 折射透镜实时采样滚动内容；列表底部留白由 MainBottomInset 下发。
       return Scaffold(
         backgroundColor: Colors.transparent,
         body: Stack(
           children: [
             Positioned.fill(
-              child: RepaintBoundary(
-                child: MainBottomInset(
-                  inset: contentBottomInset,
-                  child: IndexedStack(
-                    index: _currentIndex,
-                    children: _pages,
-                  ),
+              child: MiuixLayerBackdropCapture(
+                backdrop: _liquidBackdrop,
+                pixelRatio: MediaQuery.devicePixelRatioOf(context)
+                    .clamp(1.0, 1.5)
+                    .toDouble(),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(color: pageBaseColor),
+                    const ThemedBackground(child: SizedBox.expand()),
+                    RepaintBoundary(
+                      child: MainBottomInset(
+                        inset: contentBottomInset,
+                        child: IndexedStack(
+                          index: _currentIndex,
+                          children: _pages,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -249,6 +269,7 @@ class _MainPageState extends State<MainPage> {
               bottom: 0,
               child: _buildLiquidNavBar(appProvider),
             ),
+            _buildFloatingSearchButton(contentBottomInset),
           ],
         ),
       );
@@ -274,38 +295,42 @@ class _MainPageState extends State<MainPage> {
             bottom: 0,
             child: _buildFloatingNavBar(appProvider),
           ),
-          // 浮动搜索按钮 (legado: main_search_button_size=48dp, icon_size=22dp, elevation=14dp)
-          Positioned(
-            right: DesignTokens.spacingXl,
-            bottom: contentBottomInset + DesignTokens.bottomBarGap,
-            child: GestureDetector(
-              onTap: () {
-                Navigator.pushNamed(context, AppRoutes.search);
-              },
-              child: Material(
-                color: Colors.transparent,
-                elevation: 14,
-                shape: const CircleBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: Container(
-                  width: DesignTokens.searchButtonSize,
-                  height: DesignTokens.searchButtonSize,
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primary,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.search,
-                    size: 22.0,
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? Colors.black
-                        : Colors.white,
-                  ),
-                ),
-              ),
+          _buildFloatingSearchButton(contentBottomInset),
+        ],
+      ),
+    );
+  }
+
+  /// 浮动搜索按钮
+  Widget _buildFloatingSearchButton(double contentBottomInset) {
+    return Positioned(
+      right: DesignTokens.spacingXl,
+      bottom: contentBottomInset + DesignTokens.bottomBarGap,
+      child: GestureDetector(
+        onTap: () {
+          Navigator.pushNamed(context, AppRoutes.search);
+        },
+        child: Material(
+          color: Colors.transparent,
+          elevation: 14,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: Container(
+            width: DesignTokens.searchButtonSize,
+            height: DesignTokens.searchButtonSize,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primary,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.search,
+              size: 22.0,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? Colors.black
+                  : Colors.white,
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -427,83 +452,38 @@ class _MainPageState extends State<MainPage> {
     );
   }
 
-  /// 苹果 Liquid Glass 底栏：liquid_glass_widgets 的 GlassTabBar（iOS 27 预设），
-  /// 带实时折射、透镜指示器与果冻物理，右侧附玻璃搜索圆钮。
+  /// YunX 同款悬浮液态玻璃底栏（模糊 + 提饱和 + 边缘折射 + 液态透镜 + 拖动切换）
   Widget _buildLiquidNavBar(AppProvider appProvider) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = appProvider.isNightMode;
-    final unselectedColor = isDark
-        ? Colors.white.withValues(alpha: 0.62)
-        : Colors.black.withValues(alpha: 0.62);
-
-    return SafeArea(
-      top: false,
-      child: GlassTabBar.minimizable(
-        selectedIndex: _currentIndex,
-        onTabSelected: (index) {
-          if (_currentIndex != index) {
-            setState(() => _currentIndex = index);
-          }
-        },
-        tabs: [
-          const GlassTab(
-            icon: Icon(Icons.menu_book_outlined),
-            activeIcon: Icon(Icons.menu_book),
-            label: '书架',
-            semanticLabel: '书架',
-          ),
-          const GlassTab(
-            icon: Icon(Icons.explore_outlined),
-            activeIcon: Icon(Icons.explore),
-            label: '发现',
-            semanticLabel: '发现',
-          ),
-          const GlassTab(
-            icon: Icon(Icons.rss_feed_outlined),
-            activeIcon: Icon(Icons.rss_feed),
-            label: '订阅',
-            semanticLabel: '订阅',
-          ),
-          const GlassTab(
-            icon: Icon(Icons.person_outline),
-            activeIcon: Icon(Icons.person),
-            label: '我的',
-            semanticLabel: '我的',
-          ),
-        ],
-        trailingButton: GlassTabBarTrailingButton(
-          icon: const Icon(Icons.search),
-          label: '搜索',
-          onTap: () => Navigator.pushNamed(context, AppRoutes.search),
+    return YunxLiquidBottomBar(
+      backdrop: _liquidBackdrop,
+      selectedIndex: _currentIndex,
+      onTabSelected: (index) {
+        if (_currentIndex != index) {
+          setState(() => _currentIndex = index);
+        }
+      },
+      tabs: const [
+        YunxLiquidTab(
+          icon: Icons.menu_book_outlined,
+          activeIcon: Icons.menu_book,
+          label: '书架',
         ),
-        barHeight: _liquidBarHeight,
-        minimizedBarHeight: 46,
-        verticalPadding: _liquidBarVerticalPadding,
-        horizontalPadding: 18,
-        barBorderRadius: 27,
-        iconSize: 24,
-        labelFontSize: 10.5,
-        iconLabelSpacing: 2,
-        settings: LiquidGlassSettings.ios27(context),
-        indicatorJelly: IndicatorJellyPhysics.native,
-        indicatorLens: IndicatorLensOptics.native,
-        indicatorExpansion: const EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: 6,
+        YunxLiquidTab(
+          icon: Icons.explore_outlined,
+          activeIcon: Icons.explore,
+          label: '发现',
         ),
-        selectedIconColor: colorScheme.primary,
-        unselectedIconColor: unselectedColor,
-        selectedLabelColor: colorScheme.primary,
-        unselectedLabelColor: unselectedColor,
-        selectedLabelStyle: const TextStyle(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
+        YunxLiquidTab(
+          icon: Icons.rss_feed_outlined,
+          activeIcon: Icons.rss_feed,
+          label: '订阅',
         ),
-        unselectedLabelStyle: const TextStyle(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w500,
+        YunxLiquidTab(
+          icon: Icons.person_outline,
+          activeIcon: Icons.person,
+          label: '我的',
         ),
-      ),
+      ],
     );
   }
 

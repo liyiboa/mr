@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'dart:io' show Platform;
 import '../models/book.dart';
 import '../models/book_source.dart';
@@ -32,7 +33,8 @@ import '../pages/detail/chapter_list_page.dart';
 import '../pages/web/internal_browser_page.dart';
 import '../widgets/miuix_predictive_back.dart';
 
-class AppPageRoute<T> extends PageRouteBuilder<T> {
+class AppPageRoute<T> extends PageRouteBuilder<T>
+    implements MiuixPredictiveBackRoute {
   AppPageRoute({
     required WidgetBuilder builder,
     RouteSettings? settings,
@@ -49,80 +51,140 @@ class AppPageRoute<T> extends PageRouteBuilder<T> {
               builder(context),
         );
 
-  bool _predictiveBackActive = false;
   int _predictiveBackId = 0;
+  final ValueNotifier<int> _predictiveRevision = ValueNotifier<int>(0);
+  MiuixPredictiveBackPhase _predictivePhase = MiuixPredictiveBackPhase.idle;
+  double _predictiveCommitFromValue = 1.0;
+  bool _predictiveFromLeft = true;
 
-  /// 接管 Android 预测返回：
-  /// - 手势进行中只更新 route 动画值，页面跟手滑出（不透明）；
-  /// - 松手提交后自己跑完剩余动画再 pop，避免框架默认的 250ms 反向动画
-  ///   重置进度导致后半段突然加速 / 跳变；
-  /// - 取消则按剩余距离平滑回弹。
+  @override
+  MiuixPredictiveBackPhase get predictivePhase => _predictivePhase;
+
+  @override
+  set predictivePhase(MiuixPredictiveBackPhase value) {
+    _predictivePhase = value;
+  }
+
+  @override
+  double get predictiveCommitFromValue => _predictiveCommitFromValue;
+
+  @override
+  set predictiveCommitFromValue(double value) {
+    _predictiveCommitFromValue = value;
+  }
+
+  @override
+  bool get predictiveFromLeft => _predictiveFromLeft;
+
+  @override
+  set predictiveFromLeft(bool value) {
+    if (_predictiveFromLeft == value) return;
+    _predictiveFromLeft = value;
+    _bumpPredictive();
+  }
+
+  @override
+  ValueListenable<int> get predictiveRevision => _predictiveRevision;
+
+  void _bumpPredictive() {
+    _predictiveRevision.value++;
+  }
+
+  @override
+  void dispose() {
+    _predictiveRevision.dispose();
+    super.dispose();
+  }
+
+  /// 接管 Android 预测返回（对齐 YunX OverlayNav.kt 的 ScalePop）：
+  /// - 手势进行中把进度写进 route 动画（页面绕支点缩到 85% + 32dp 圆角，不透明）；
+  /// - 松手提交：200ms FastOutSlowIn 从当前位置继续收敛并滑出屏幕，再真正 pop；
+  /// - 取消：Spring(stiffness=1500) 平滑回到 100%。
   @override
   void handleStartBackGesture({double progress = 0.0}) {
     final c = controller;
     if (c == null) return;
     _predictiveBackId++;
-    _predictiveBackActive = true;
     c.stop();
-    c.value = progress.clamp(0.0, 1.0);
+    final value = progress.clamp(0.0, 1.0).toDouble();
+    c.value = value;
+    _predictiveCommitFromValue = value;
+    _predictivePhase = MiuixPredictiveBackPhase.gesture;
+    _bumpPredictive();
   }
 
   @override
   void handleUpdateBackGestureProgress({required double progress}) {
-    if (!isCurrent || !_predictiveBackActive) return;
+    if (!isCurrent || _predictivePhase != MiuixPredictiveBackPhase.gesture) {
+      return;
+    }
     final c = controller;
     if (c == null) return;
-    c.value = progress.clamp(0.0, 1.0);
+    c.value = progress.clamp(0.0, 1.0).toDouble();
   }
 
   @override
   void handleCancelBackGesture() {
-    if (!_predictiveBackActive) return;
+    if (_predictivePhase != MiuixPredictiveBackPhase.gesture) return;
     final c = controller;
     final id = ++_predictiveBackId;
     if (c == null) {
-      _predictiveBackActive = false;
+      _predictivePhase = MiuixPredictiveBackPhase.idle;
+      _bumpPredictive();
       return;
     }
-    final remaining = (1.0 - c.value).clamp(0.0, 1.0);
-    final duration = Duration(
-      milliseconds: (160 + remaining * 260).round().clamp(160, 420),
+    _predictivePhase = MiuixPredictiveBackPhase.cancel;
+    _bumpPredictive();
+    final simulation = SpringSimulation(
+      SpringDescription.withDampingRatio(
+        mass: 1.0,
+        stiffness: 1500.0,
+        ratio: 1.0,
+      ),
+      c.value,
+      1.0,
+      0.0,
     );
     unawaited(
-      c
-          .animateTo(1.0, duration: duration, curve: Curves.easeOutCubic)
-          .orCancel
-          .then(
-            (_) {
-              if (id == _predictiveBackId) _predictiveBackActive = false;
-            },
-            onError: (Object _) {},
-          ),
+      c.animateWith(simulation).orCancel.then(
+        (_) {
+          if (id != _predictiveBackId) return;
+          c.value = 1.0;
+          _predictivePhase = MiuixPredictiveBackPhase.idle;
+          _bumpPredictive();
+        },
+        onError: (Object _) {},
+      ),
     );
   }
 
   @override
   void handleCommitBackGesture() {
-    if (!_predictiveBackActive) return;
+    if (_predictivePhase != MiuixPredictiveBackPhase.gesture) return;
     final c = controller;
     final id = ++_predictiveBackId;
     if (c == null) {
-      _predictiveBackActive = false;
+      _predictivePhase = MiuixPredictiveBackPhase.idle;
+      _bumpPredictive();
       navigator?.pop();
       return;
     }
-    final remaining = c.value.clamp(0.0, 1.0);
-    final duration = Duration(
-      milliseconds: (200 + remaining * 280).round().clamp(200, 480),
-    );
+    _predictiveCommitFromValue = c.value;
+    _predictivePhase = MiuixPredictiveBackPhase.commit;
+    _bumpPredictive();
     unawaited(
       c
-          .animateTo(0.0, duration: duration, curve: Curves.easeOutCubic)
+          .animateTo(
+            0.0,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.fastOutSlowIn,
+          )
           .orCancel
           .then(
             (_) {
               if (id != _predictiveBackId) return;
-              _predictiveBackActive = false;
+              _predictivePhase = MiuixPredictiveBackPhase.idle;
+              _bumpPredictive();
               if (isCurrent) navigator?.pop();
             },
             onError: (Object _) {},
@@ -145,6 +207,7 @@ class AppPageRoute<T> extends PageRouteBuilder<T> {
         route: this,
         child: MiuixPredictiveBackTransition(
           animation: animation,
+          route: this,
           child: child,
         ),
       );

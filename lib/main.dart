@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_miuix/miuix.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -82,14 +81,6 @@ void main() async {
       }
     }
 
-    // 预热液态玻璃 shader（Android 上 initialize 会自动跳过启动期同步预编译，
-    // 让各玻璃组件首次挂载时按需加载，避免 GLES 驱动阻塞）
-    try {
-      await LiquidGlassWidgets.initialize(enablePerformanceMonitor: false);
-    } catch (e) {
-      debugPrint('LiquidGlass initialize error: $e');
-    }
-
     // ★ 沉浸式全屏：隐藏系统状态栏与导航栏（immersiveSticky——边缘滑动
     // 临时呼出、松手自动再隐藏）。全屏阅读体验，对齐多看
     try {
@@ -147,9 +138,7 @@ class DanShenqiApp extends StatelessWidget {
               : MiuixThemeData.light(colors: miuixColors);
           return MiuixTheme(
             data: miuixTheme,
-            child: LiquidGlassWidgets.wrap(
-              brightnessResolver: Theme.maybeBrightnessOf,
-              child: MaterialApp(
+            child: MaterialApp(
                 title: 'mr',
                 debugShowCheckedModeBanner: false,
                 localizationsDelegates: const [
@@ -185,7 +174,6 @@ class DanShenqiApp extends StatelessWidget {
                   );
                 },
               ),
-            ),
           );
         },
       ),
