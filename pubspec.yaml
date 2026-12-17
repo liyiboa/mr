@@ -67,6 +67,8 @@ dependencies:
   charset: ^2.0.0
   # MIUIX / HyperOS 风格组件库（主题、组件）
   flutter_miuix: ^1.4.0
+  # 苹果 iOS 26/27 液态玻璃（GlassTabBar 等，Impeller 下真实折射/透镜/果冻动效）
+  liquid_glass_widgets: ^1.30.0
 
 # 钉死 html 版本：analyze_rule 导入 package:html/src/query_selector.dart 的
 # matches（私有 API），html 1.x 移除后 CI 动态 SDK 重解析会编译失败；
@@ -91,5 +93,3 @@ flutter:
     - assets/templates/
     - assets/book_sources/
     - assets/js_polyfill/
-  shaders:
-    - shaders/yunx_liquid_lens.frag

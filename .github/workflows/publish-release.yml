@@ -41,5 +41,5 @@ jobs:
             -R "${{ github.repository }}" \
             --title "${{ inputs.title }}" \
             --prerelease \
-            --notes "由构建 run ${{ inputs.run_id }} 产物发布（Android APK / iOS IPA，未签名；HarmonyOS 构建失败未包含）。" \
+            --notes "由构建 run ${{ inputs.run_id }} 产物发布。注意：armeabi/arm64 真机请下载 arm64 APK，x86_64 APK 仅用于 redroid/模拟器，装错会闪退（Could not find libflutter.so）。" \
             artifacts/*
