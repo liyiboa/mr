@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
 import 'dart:io' show Platform;
 import '../models/book.dart';
 import '../models/book_source.dart';
@@ -96,10 +95,10 @@ class AppPageRoute<T> extends PageRouteBuilder<T>
     super.dispose();
   }
 
-  /// 接管 Android 预测返回（对齐 YunX OverlayNav.kt 的 ScalePop）：
-  /// - 手势进行中把进度写进 route 动画（页面绕支点缩到 85% + 32dp 圆角，不透明）；
-  /// - 松手提交：200ms FastOutSlowIn 从当前位置继续收敛并滑出屏幕，再真正 pop；
-  /// - 取消：Spring(stiffness=1500) 平滑回到 100%。
+  /// 接管 Android 预测返回（线性跟手）：
+  /// - 手势进行中把进度写进 route 动画（页面按手指线性平移/缩小/加圆角，不透明）；
+  /// - 松手提交：按剩余距离线性滑出屏幕，再真正 pop；
+  /// - 取消：按剩余距离线性回到 100%。
   @override
   void handleStartBackGesture({double progress = 0.0}) {
     final c = controller;
@@ -135,26 +134,23 @@ class AppPageRoute<T> extends PageRouteBuilder<T>
     }
     _predictivePhase = MiuixPredictiveBackPhase.cancel;
     _bumpPredictive();
-    final simulation = SpringSimulation(
-      SpringDescription.withDampingRatio(
-        mass: 1.0,
-        stiffness: 1500.0,
-        ratio: 1.0,
-      ),
-      c.value,
-      1.0,
-      0.0,
+    final remaining = (1.0 - c.value).clamp(0.0, 1.0);
+    final duration = Duration(
+      milliseconds: (80 + remaining * 220).round().clamp(100, 300),
     );
     unawaited(
-      c.animateWith(simulation).orCancel.then(
-        (_) {
-          if (id != _predictiveBackId) return;
-          c.value = 1.0;
-          _predictivePhase = MiuixPredictiveBackPhase.idle;
-          _bumpPredictive();
-        },
-        onError: (Object _) {},
-      ),
+      c
+          .animateTo(1.0, duration: duration, curve: Curves.linear)
+          .orCancel
+          .then(
+            (_) {
+              if (id != _predictiveBackId) return;
+              c.value = 1.0;
+              _predictivePhase = MiuixPredictiveBackPhase.idle;
+              _bumpPredictive();
+            },
+            onError: (Object _) {},
+          ),
     );
   }
 
@@ -172,13 +168,13 @@ class AppPageRoute<T> extends PageRouteBuilder<T>
     _predictiveCommitFromValue = c.value;
     _predictivePhase = MiuixPredictiveBackPhase.commit;
     _bumpPredictive();
+    final remaining = c.value.clamp(0.0, 1.0);
+    final duration = Duration(
+      milliseconds: (80 + remaining * 220).round().clamp(100, 300),
+    );
     unawaited(
       c
-          .animateTo(
-            0.0,
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.fastOutSlowIn,
-          )
+          .animateTo(0.0, duration: duration, curve: Curves.linear)
           .orCancel
           .then(
             (_) {

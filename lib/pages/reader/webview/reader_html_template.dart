@@ -107,21 +107,18 @@ class ReaderHtmlTemplate {
         ? '$css\n$epubFallbackCss\n/* === EPUB 自带 CSS === */\n$epubCss\n/* === After CSS（${isFixedLayout ? "fixed-layout" : "分页+覆盖"}）=== */\n$afterCss'
         : (isRichHtml ? '$css\n$epubFallbackCss\n$afterCss' : css);
 
-    // 滚动模式：初始章节标题放进 #reader-content-a 内部第一个位置
-    // - prependChapter 才能正确插入到初始标题之前，避免顶部出现两个标题
-    //   （否则初始标题在 #reader-root 顶部「悬浮」，prepend 的新章节标题在
-    //    #reader-content-a 内，滚到顶部时两个标题同时可见）
-    // - initChapterObserver 用 contentA.querySelectorAll 查找标题，放进去后
-    //   初始章节标题才能被 IntersectionObserver 注册，滚动时正确触发
-    //   onChapterVisible 回调
-    // 分页模式：保持原结构（标题在 #reader-root 顶部，#reader-stage 外），
-    //   因为 #reader-content-a 是 absolute 定位的 column 容器，标题放进去
-    //   会被当成 column 内容影响分页计算
+    // 初始章节标题统一放进 #reader-content-a / b 内部第一个位置：
+    // - 分页模式：标题成为 column 流的第一段内容，只出现在第 1 页，翻到后续页
+    //   不再每页都顶着同一个章节名（之前放在 #reader-root 顶部，位于 stage 外，
+    //   所以每翻一页标题都固定在顶部）
+    // - 滚动模式：prependChapter 才能正确插入到初始标题之前，避免顶部出现两个
+    //   标题，且 initChapterObserver 能通过 contentA.querySelectorAll 找到它
+    // - a/b 两层内容必须完全一致（含标题），否则 column 列边界不一致，动画错页
     // EPUB 模式：titleHtml 为空（不显示应用标题），paragraphsHtml 已含
     //   data-chapter-index wrapper，章节监测不受影响
-    final contentAInner =
-        isScrollMode ? '$titleHtml\n        $paragraphsHtml' : paragraphsHtml;
-    final rootTitle = isScrollMode ? '' : titleHtml;
+    final contentAInner = '$titleHtml\n        $paragraphsHtml';
+    final contentBInner = '$titleHtml\n        $paragraphsHtml';
+    const rootTitle = '';
 
     return '''
 <!DOCTYPE html>
@@ -142,7 +139,7 @@ class ReaderHtmlTemplate {
         $contentAInner
       </div>
       <div id="reader-content-b" class="reader-content">
-        $paragraphsHtml
+        $contentBInner
       </div>
     </div>
   </div>
@@ -457,6 +454,9 @@ html {
 }
 
 .reader-title {
+  /* 标题只在章节第一页出现；column 分页时避免标题孤零零留在前页末尾 */
+  -webkit-column-break-after: avoid;
+  break-after: avoid;
   font-size: var(--reader-title-font-size);
   font-weight: var(--reader-title-weight);
   margin: var(--reader-title-top-spacing) 0 var(--reader-title-bottom-spacing) 0;

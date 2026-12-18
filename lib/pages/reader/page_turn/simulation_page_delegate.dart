@@ -75,6 +75,34 @@ class SimulationPageDelegate extends HorizontalPageDelegate {
         (mCornerY == 0 && mCornerX == viewWidth);
   }
 
+  /// 每次设定起点（按下 / 拖动确认 / 点击翻页）都按触点重新选择翻折页角，
+  /// 补齐 legado 原版在 ACTION_DOWN 里 calcCornerXY 的行为。
+  /// 之前点击翻页时 setDirection 先于 setStartPoint 执行，startX/startY 还是旧值，
+  /// 下一页会从右上角翻折（看起来像动画上下/左右反了）。
+  @override
+  void setStartPoint(double x, double y) {
+    super.setStartPoint(x, y);
+    calcCornerXY(x, y);
+  }
+
+  /// 移植 legado 原版 MotionEvent.ACTION_MOVE 的触摸点约束：
+  /// 从屏幕中部开始滑动时，统一把翻折角落在底部；上一页始终按底部翻折。
+  @override
+  void onTouch(PointerEvent event) {
+    super.onTouch(event);
+    if (event is PointerMoveEvent) {
+      if ((startY > viewHeight / 3 && startY < viewHeight * 2 / 3) ||
+          direction == PageDirection.prev) {
+        touchY = viewHeight;
+      }
+      if (startY > viewHeight / 3 &&
+          startY < viewHeight / 2 &&
+          direction == PageDirection.next) {
+        touchY = 1;
+      }
+    }
+  }
+
   @override
   void setDirection(PageDirection dir) {
     super.setDirection(dir);

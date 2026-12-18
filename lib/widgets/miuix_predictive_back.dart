@@ -107,12 +107,12 @@ class _MiuixPredictiveBackDetectorState
   Widget build(BuildContext context) => widget.child;
 }
 
-/// 按 YunX 本地 OverlayNav.kt（MIUIX NavDisplay ScalePop）移植的预测返回视觉：
-/// - 手势中：上层页面绕边缘支点缩到 85%，补 32dp 圆角，页面全程不透明；
-/// - 松手提交：从当前位置以 200ms FastOutSlowIn 继续收敛并朝手势方向滑出屏幕，
-///   背后遮罩从 50% 渐渐淡出；
-/// - 取消：Spring(stiffness=1500) 平滑回到 100%；
-/// - 普通 push/pop（无手势）：右侧滑入/滑出 + 轻微缩放圆角。
+/// 预测返回视觉（纯线性映射，页面全程不透明）：
+/// - 进度 p = 1 - animation.value，与系统返回手势进度线性一致；
+/// - 页面直接朝手势方向平移 width * p，同时线性缩小 8%、补 24dp 圆角，
+///   背后叠 0.2 * p 压暗遮罩；不再使用支点缩放或非线性贝塞尔缓动；
+/// - 提交/取消由 route 以按剩余距离缩放的线性时长收尾；
+/// - 普通 push/pop（无手势）：右侧线性滑入/滑出 + 轻微缩放圆角。
 class MiuixPredictiveBackTransition extends StatelessWidget {
   const MiuixPredictiveBackTransition({
     super.key,
@@ -125,12 +125,9 @@ class MiuixPredictiveBackTransition extends StatelessWidget {
   final MiuixPredictiveBackRoute route;
   final Widget child;
 
-  static const double _maxScrim = 0.5;
-  static final Cubic _backGestureEasing = Cubic(0.1, 0.1, 0.0, 1.0);
-
-  double _eased(double progress) {
-    return 1.0 - _backGestureEasing.transform((1.0 - progress).clamp(0.0, 1.0).toDouble());
-  }
+  static const double _maxScrim = 0.20;
+  static const double _scaleDelta = 0.08;
+  static const double _cornerRadius = 24.0;
 
   @override
   Widget build(BuildContext context) {
@@ -140,98 +137,77 @@ class MiuixPredictiveBackTransition extends StatelessWidget {
       builder: (context, child) {
         final phase = route.predictivePhase;
         final animValue = animation.value.clamp(0.0, 1.0).toDouble();
-        final p = 1.0 - animValue;
+        final p = (1.0 - animValue).clamp(0.0, 1.0).toDouble();
         if (phase == MiuixPredictiveBackPhase.idle && p <= 0.001) {
           return child!;
         }
         final width = MediaQuery.sizeOf(context).width;
-
-        if (phase == MiuixPredictiveBackPhase.idle) {
-          // 普通 push / pop：右侧滑入/滑出 + 轻微缩放 + 圆角
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              ColoredBox(
-                color: Colors.black.withValues(alpha: 0.18 * p),
-              ),
-              Transform.translate(
-                offset: Offset(width * p, 0),
-                child: Transform.scale(
-                  scale: 1 - 0.08 * p,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24 * p),
-                    child: child,
-                  ),
-                ),
-              ),
-            ],
-          );
-        }
-
         final fromLeft = route.predictiveFromLeft;
         final sign = fromLeft ? 1.0 : -1.0;
-        final pivotX = fromLeft ? 0.8 : 0.2;
-        final alignment = Alignment(pivotX * 2 - 1, 0);
+
+        if (phase == MiuixPredictiveBackPhase.idle) {
+          return _buildFrame(
+            width: width,
+            progress: p,
+            directionSign: 1.0,
+            scrim: 0.18 * p,
+            child: child!,
+          );
+        }
 
         if (phase == MiuixPredictiveBackPhase.gesture ||
             phase == MiuixPredictiveBackPhase.cancel) {
-          final eased = _eased(p);
-          final scale = 0.85 + (1.0 - 0.85) * eased;
-          final radius = 32.0 * eased;
-          final scrim = _maxScrim * eased;
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              if (scrim > 0.001)
-                ColoredBox(
-                  color: Colors.black.withValues(alpha: scrim),
-                ),
-              Transform.scale(
-                scale: scale,
-                alignment: alignment,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(radius),
-                  child: child,
-                ),
-              ),
-            ],
+          return _buildFrame(
+            width: width,
+            progress: p,
+            directionSign: sign,
+            scrim: _maxScrim * p,
+            child: child!,
           );
         }
 
-        // commit：从当前进度继续收敛，同时朝手势方向滑出屏幕
+        // commit：继续沿用同一线性映射从当前位置滑出到屏幕外，
+        // 遮罩按提交进度淡出，避免页面退场时背景闪一下暗色。
         final startValue =
             route.predictiveCommitFromValue.clamp(0.0, 1.0).toDouble();
         final p0 = (1.0 - startValue).clamp(0.0, 1.0).toDouble();
-        final eased0 = _eased(p0);
-        final scaleStart = 0.85 + (1.0 - 0.85) * eased0;
         final q = p0 >= 0.999
             ? 1.0
             : ((p - p0) / (1.0 - p0)).clamp(0.0, 1.0).toDouble();
-        final scale = scaleStart + (0.85 - scaleStart) * q;
-        final radius = (32.0 * eased0) + (32.0 - 32.0 * eased0) * q;
-        final scrim = _maxScrim * eased0 * (1.0 - q);
-        final translationX = sign * q * width;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            if (scrim > 0.001)
-              ColoredBox(
-                color: Colors.black.withValues(alpha: scrim),
-              ),
-            Transform.translate(
-              offset: Offset(translationX, 0),
-              child: Transform.scale(
-                scale: scale,
-                alignment: alignment,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(radius),
-                  child: child,
-                ),
-              ),
-            ),
-          ],
+        return _buildFrame(
+          width: width,
+          progress: p,
+          directionSign: sign,
+          scrim: _maxScrim * p0 * (1.0 - q),
+          child: child!,
         );
       },
+    );
+  }
+
+  Widget _buildFrame({
+    required double width,
+    required double progress,
+    required double directionSign,
+    required double scrim,
+    required Widget child,
+  }) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (scrim > 0.001)
+          ColoredBox(color: Colors.black.withValues(alpha: scrim)),
+        Transform.translate(
+          offset: Offset(directionSign * width * progress, 0),
+          child: Transform.scale(
+            scale: 1.0 - _scaleDelta * progress,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(_cornerRadius * progress),
+              child: child,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
